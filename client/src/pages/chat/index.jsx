@@ -36,6 +36,7 @@ import {
   prependMessages,
   updateMessageDelivery,
   updateMessageReadBy,
+  markOwnMessagesRead,
   updateActiveChatInfo,
 } from "../../redux/chatSlice.js";
 import AppLayout from "../../components/appLayout.jsx";
@@ -87,6 +88,8 @@ export default function ChatPage() {
   const dispatch = useDispatch();
   const { user } = useSelector((s) => s.userReducer);
   const { chats, activeChat } = useSelector((s) => s.chatReducer);
+  const chatsRef = useRef(chats);
+  chatsRef.current = chats;
   const mutedChats = useSelector(selectMutedChats);
   const pinnedChats = useSelector(selectPinnedChats);
   const { socket } = useSocket();
@@ -256,7 +259,19 @@ export default function ChatPage() {
   useEffect(() => {
     if (!socket) return;
     const onReceive = (m) => {
-      dispatch(addMessage(m));
+      const senderId = m.sender?._id || m.sender || m.senderId;
+      const incoming = String(senderId) !== String(user?._id);
+      dispatch(addMessage({ ...m, _incoming: incoming && m.chatId !== activeChat?._id }));
+      // Reading the open conversation: mark it read so the sender gets the
+      // read receipt and no unread badge builds up for this chat.
+      if (incoming && m.chatId && m.chatId === activeChat?._id && document.visibilityState === "visible") {
+        markMessagesRead(m.chatId);
+      }
+      // A message for a conversation we don't have yet (e.g. someone just
+      // started a chat with us): refresh the list so it appears instantly.
+      if (m.chatId && !chatsRef.current.some((c) => c._id === m.chatId)) {
+        getAllChats().then((r) => { if (r?.success) dispatch(setChats(r.data || [])); }).catch(() => {});
+      }
       if (m.sender?._id !== user?._id && m.sender !== user?._id && m._id && !m._id.startsWith("temp-")) {
         socket.emit(SOCKET_EVENTS.MESSAGE_DELIVERED, { messageId: m._id, chatId: m.chatId || activeChat?._id });
       }
@@ -296,22 +311,9 @@ export default function ChatPage() {
         dispatch(updateMessageDelivery({ chatId: cId, messageId, userId: deliveredTo, deliveredAt }));
       }
     };
-    const onMessagesRead = ({ chatId: cId, userId, readUpTo, readAt }) => {
-      if (cId !== activeChat?._id) return;
-      const msgs = activeChat.messages || [];
-      const readMessages = [];
-      for (const m of msgs) {
-        const isMine = m.sender?._id === user?._id || m.sender === user?._id;
-        if (!isMine) continue;
-        if (m._id && m._id.startsWith("temp-")) continue;
-        const alreadyRead = (m.readBy || []).some((r) => (r.userId?._id || r.userId) === userId);
-        if (alreadyRead) continue;
-        if (readUpTo && m._id > readUpTo) continue;
-        readMessages.push({ messageId: m._id, userId, readAt });
-      }
-      if (readMessages.length > 0) {
-        dispatch(updateMessageReadBy({ chatId: cId, messages: readMessages }));
-      }
+    const onMessagesRead = ({ chatId: cId, userId, readAt }) => {
+      if (cId !== activeChat?._id || String(userId) === String(user?._id)) return;
+      dispatch(markOwnMessagesRead({ chatId: cId, readerId: userId, readAt, myId: user?._id }));
     };
     socket.on(SOCKET_EVENTS.RECEIVE_MESSAGE, onReceive);
     socket.on(SOCKET_EVENTS.USER_TYPING, onTypingStart);
@@ -402,8 +404,7 @@ export default function ChatPage() {
     } else {
       res = await sendMessage(activeChat._id, msg.text, receiverId);
     }
-    if (res.success && socket) {
-      socket.emit(SOCKET_EVENTS.SEND_MESSAGE, res.data);
+    if (res.success) {
       dispatch(markMessageSuccess({ tempId: messageId, realMessage: res.data }));
     } else {
       dispatch(markMessageFailed(messageId));
@@ -714,8 +715,7 @@ export default function ChatPage() {
           } else {
             res = await sendFileMessage(activeChat._id, uploadRes.url, uploadRes.fileName || att.file.name, uploadRes.fileSize || att.file.size, uploadRes.mimeType || att.file.type, "", receiverId);
           }
-          if (res.success && socket) {
-            socket.emit(SOCKET_EVENTS.SEND_MESSAGE, res.data);
+          if (res.success) {
             dispatch(markMessageSuccess({ tempId, realMessage: res.data }));
           } else {
             dispatch(markMessageFailed(tempId));
@@ -749,8 +749,7 @@ export default function ChatPage() {
       } else {
         res = await sendMessage(activeChat._id, text, receiverId);
       }
-      if (res.success && socket) {
-        socket.emit(SOCKET_EVENTS.SEND_MESSAGE, res.data);
+      if (res.success) {
         dispatch(markMessageSuccess({ tempId, realMessage: res.data }));
       } else {
         dispatch(markMessageFailed(tempId));
@@ -782,8 +781,7 @@ export default function ChatPage() {
     const uploadRes = await uploadAudio(blob);
     if (uploadRes.success) {
       const res = await sendAudioMessage(activeChat._id, uploadRes.url, uploadRes.duration || recordedDuration, receiverId);
-      if (res.success && socket) {
-        socket.emit(SOCKET_EVENTS.SEND_MESSAGE, res.data);
+      if (res.success) {
         dispatch(markMessageSuccess({ tempId, realMessage: res.data }));
       } else {
         dispatch(markMessageFailed(tempId));
