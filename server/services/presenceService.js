@@ -106,8 +106,10 @@ class PresenceService {
   }
 
   async isMemberOfChat(userId, chatId) {
+    // The cache is filled at connect time, so it misses chats created later
+    // in the session. Trust a hit; on a miss, check the database.
     const cached = await this.getCachedUserChats(userId);
-    if (cached) return cached.includes(String(chatId));
+    if (cached && cached.includes(String(chatId))) return true;
 
     try {
       const chat = await Chat.findById(chatId).select("members").lean();

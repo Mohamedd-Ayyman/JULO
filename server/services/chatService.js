@@ -250,6 +250,8 @@ export class ChatService {
         icon: chat.icon,
         isEncrypted: chat.isEncrypted,
         lastMessage: chat.lastMessage || null,
+        // Per-user unread count (the client reads this field for the badge)
+        unreadMessageCount: p.unreadCount || 0,
         members: chat.members,
         createdAt: chat.createdAt,
         updatedAt: chat.updatedAt,
