@@ -1,5 +1,6 @@
 import React from "react";
 import Logo from "../components/Logo.jsx";
+import Credits from "../components/Credits.jsx";
 import { Sparkles, Zap, Globe2 } from "lucide-react";
 
 /**
@@ -37,8 +38,8 @@ export default function AuthShell({ children, title, subtitle }) {
           </div>
         </div>
 
-        <div className="relative z-10 font-mono text-xs" style={{ color: "var(--muted)" }}>
-          © {new Date().getFullYear()} JULO. All rights reserved.
+        <div className="relative z-10">
+          <Credits color="var(--muted)" />
         </div>
       </div>
 
@@ -59,6 +60,7 @@ export default function AuthShell({ children, title, subtitle }) {
             )}
           </div>
           {children}
+          <Credits className="lg:hidden mt-10 text-center [&>div]:justify-center" />
         </div>
       </div>
     </div>
