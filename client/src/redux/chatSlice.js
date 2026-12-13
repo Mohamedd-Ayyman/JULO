@@ -28,8 +28,18 @@ const chatSlice = createSlice({
   name: "chat",
   initialState: { chats: [], activeChat: null, mutedChats: loadMutedChats(), pinnedChats: loadPinnedChats() },
   reducers: {
-    setChats: (state, action) => { state.chats = action.payload; },
-    setActiveChat: (state, action) => { state.activeChat = action.payload; },
+    setChats: (state, action) => {
+      state.chats = action.payload;
+      // The open conversation is being read, so it never shows a badge
+      const open = state.activeChat && state.chats.find((c) => c._id === state.activeChat._id);
+      if (open) open.unreadMessageCount = 0;
+    },
+    setActiveChat: (state, action) => {
+      state.activeChat = action.payload;
+      // Opening a conversation reads it, so clear its badge in the list
+      const open = action.payload && state.chats.find((c) => c._id === action.payload._id);
+      if (open) open.unreadMessageCount = 0;
+    },
     setOnlineStatus: (state, action) => {
       const { userId, isOnline, lastSeen } = action.payload;
       state.chats.forEach((c) => {
@@ -110,14 +120,24 @@ const chatSlice = createSlice({
         // Avoid duplicates when the same message arrives via both the chat room
         // and the recipient's personal room.
         if (!msg._id || !msgs.some((m) => m._id === msg._id)) {
-          state.activeChat.messages = [...msgs, msg];
+          const { _incoming: _i, ...stored } = msg;
+          state.activeChat.messages = [...msgs, stored];
         }
       }
-      const chat = state.chats.find((c) => c._id === msg.chatId);
-      if (chat) {
-        chat.lastMessage = msg;
-        if (msg.sender?._id !== msg.sender && !msg.pending) {
+      const chatIdx = state.chats.findIndex((c) => c._id === msg.chatId);
+      if (chatIdx !== -1) {
+        const chat = state.chats[chatIdx];
+        const { _incoming, ...cleanMsg } = msg;
+        // The same message can arrive twice (chat room + personal room)
+        const seen = msg._id && chat.lastMessage?._id === msg._id;
+        chat.lastMessage = { ...(seen ? chat.lastMessage : {}), ...cleanMsg };
+        if (_incoming && !msg.pending && !seen) {
           chat.unreadMessageCount = (chat.unreadMessageCount || 0) + 1;
+        }
+        // Newest conversation first
+        if (chatIdx > 0) {
+          state.chats.splice(chatIdx, 1);
+          state.chats.unshift(chat);
         }
       }
     },
@@ -137,10 +157,16 @@ const chatSlice = createSlice({
     markMessageSuccess: (state, action) => {
       const { tempId, realMessage } = action.payload;
       if (!state.activeChat?.messages) return;
-      const idx = state.activeChat.messages.findIndex((m) => m._id === tempId);
-      if (idx !== -1) {
-        state.activeChat.messages[idx] = { ...realMessage, failed: false };
+      const msgs = state.activeChat.messages;
+      const idx = msgs.findIndex((m) => m._id === tempId);
+      if (idx === -1) return;
+      // The server's realtime broadcast can arrive before the HTTP response.
+      // If the real message is already in the list, drop the optimistic copy.
+      if (realMessage?._id && msgs.some((m) => m._id === realMessage._id)) {
+        state.activeChat.messages = msgs.filter((m) => m._id !== tempId);
+        return;
       }
+      msgs[idx] = { ...realMessage, failed: false };
     },
     removeMessage: (state, action) => {
       const messageId = action.payload;
@@ -165,6 +191,22 @@ const chatSlice = createSlice({
       }
       if (!msg.status || msg.status === "sent") {
         msg.status = "delivered";
+      }
+    },
+    // The other side read the conversation: every message I sent so far is read.
+    markOwnMessagesRead: (state, action) => {
+      const { chatId, readerId, readAt, myId } = action.payload;
+      if (state.activeChat?._id !== chatId) return;
+      for (const msg of state.activeChat.messages || []) {
+        const senderId = msg.sender?._id || msg.sender;
+        if (String(senderId) !== String(myId)) continue;
+        if (!msg._id || String(msg._id).startsWith("temp-")) continue;
+        if (!msg.readBy) msg.readBy = [];
+        if (!msg.readBy.some((r) => String(r.userId?._id || r.userId) === String(readerId))) {
+          msg.readBy.push({ userId: readerId, readAt });
+        }
+        msg.read = true;
+        msg.status = "read";
       }
     },
     updateMessageReadBy: (state, action) => {
@@ -217,6 +259,7 @@ export const {
   prependMessages,
   updateMessageDelivery,
   updateMessageReadBy,
+  markOwnMessagesRead,
   updateActiveChatInfo,
   updateChatInList,
 } = chatSlice.actions;
