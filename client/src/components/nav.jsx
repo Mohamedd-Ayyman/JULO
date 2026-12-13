@@ -18,6 +18,7 @@ import { logout } from "../redux/usersSlice.js";
 import { selectTotalUnreadMessages } from "../redux/chatSlice.js";
 import Logo from "./Logo.jsx";
 import Avatar from "./Avatar.jsx";
+import Credits from "./Credits.jsx";
 
 const navItems = [
   { to: ROUTES.HOME, icon: Home, label: "Home" },
@@ -134,6 +135,7 @@ export function Sidebar() {
           <LogOut className="w-4 h-4" />
         </button>
       </div>
+      <Credits variant="compact" className="mt-3 px-1" />
     </aside>
   );
 }

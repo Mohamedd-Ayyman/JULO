@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import Credits from "./Credits.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { Search, UserPlus, Loader2, TrendingUp } from "lucide-react";
 import { useSelector } from "react-redux";
@@ -166,9 +167,7 @@ export default function RightRail() {
         )}
       </div>
 
-      <div className="font-mono text-[10px] uppercase tracking-wider px-2 leading-relaxed font-light" style={{ color: "var(--muted-2)" }}>
-        © {new Date().getFullYear()} JULO Press · No paywall · No ads · No drama
-      </div>
+      <Credits className="px-2" />
     </aside>
   );
 }
