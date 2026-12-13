@@ -81,7 +81,6 @@ export default function ThreadPanel({ rootMessage, currentUserId, onClose, other
     if (res.success && res.data) {
       setReplies((prev) => [...prev, res.data]);
       setTotal((t) => t + 1);
-      if (socket) socket.emit(SOCKET_EVENTS.SEND_MESSAGE, res.data);
     }
     setSending(false);
   };
