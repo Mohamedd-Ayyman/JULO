@@ -22,6 +22,14 @@ router.post(
     const chat = await chatService.createOrFind(req.user.userId, req.tenantId, members, { type, name, description, icon });
 
     try {
+      // Put every member's open sockets into the new chat room right away so
+      // realtime events (typing, read receipts) work without a reconnect.
+      try {
+        const io = getIO();
+        for (const m of chat.members || []) {
+          io.in(`user:${String(m._id || m)}`).socketsJoin(`chat:${String(chat._id)}`);
+        }
+      } catch (_) {}
       emitToChat(String(chat._id), "chat_created", {
         chat: { _id: chat._id, type: chat.type, name: chat.name, members: chat.members },
         addedBy: req.user.userId,
@@ -421,6 +429,11 @@ router.post(
   requireAuth,
   tenantMiddleware,
   idempotencyMiddleware(),
+  // chatId and replyTo come from the URL; the client sends only the message body
+  (req, _res, next) => {
+    req.body = { ...req.body, chatId: req.params.chatId, replyTo: req.params.messageId };
+    next();
+  },
   validate(messageReplySchema),
   asyncHandler(async (req, res) => {
     const message = await chatService.sendMessage(req.params.chatId, req.user.userId, req.tenantId, {
