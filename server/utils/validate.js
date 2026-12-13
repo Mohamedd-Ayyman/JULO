@@ -151,6 +151,8 @@ export const messageQuerySchema = z.object({
 export const messageReplySchema = z.object({
   chatId: z.string().min(1, "chatId is required"),
   replyTo: z.string().min(1, "replyTo message ID is required"),
+  receiverId: z.string().nullable().optional(),
+  tempId: z.string().nullable().optional(),
   text: z.string().trim().max(2000).optional(),
   audioUrl: z.string().url().optional(),
   audioDuration: z.number().min(0).optional(),

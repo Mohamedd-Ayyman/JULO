@@ -103,7 +103,8 @@ export async function initSocket(httpServer) {
       logger.debug(`[Socket] Auto-join failed for ${socket.userId}: ${err.message}`);
     }
 
-    // ── Presence: broadcast online to contacts ──────────────────────────
+    // ── Presence: persist + broadcast online to contacts ────────────────
+    await presenceService.setOnline(socket.userId, true);
     await presenceService.broadcastPresence(socket.userId, true, io);
 
     // ── Chat rooms ─────────────────────────────────────────────────────
@@ -123,9 +124,12 @@ export async function initSocket(httpServer) {
       }
     });
 
+    // Members stay in every chat room they belong to (they are auto-joined on
+    // connect). Leaving the room when the UI closes a conversation raced with
+    // the async join_chat handler and could drop the user out of the room,
+    // which silently broke typing indicators and read receipts.
     socket.on("leave_chat", (chatId) => {
-      socket.leave(`chat:${chatId}`);
-      logger.debug(`[Socket] ${socket.userId} left chat:${chatId}`);
+      logger.debug(`[Socket] ${socket.userId} closed chat:${chatId}`);
     });
 
     // ── Real-time message ──────────────────────────────────────────────
